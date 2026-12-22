@@ -5,8 +5,9 @@ const API = "https://api.github.com", FICHIER = "donnees.chiffre.json", AAD = ne
 const $ = (id) => document.getElementById(id);
 const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 let REG = null, CLE = null, D = null, TX = [], VUE = "accueil", OCCUPE = false, ERREUR = "", DERNIER_ESSAI = 0;
-const F = { q: "", carte: "", type: "", mois: "", nb: 100 };
-const P = { passes: false }, L = { films: "", voyages: "" };
+const VIDE = { q: "", carte: "", type: "", mois: "", commentaire: "", categorie: "", personne: "", remb: "", recurrence: "", groupe: "", description: "", nb: 100 };
+const F = { ...VIDE };
+const P = { q: "", voir: "", passes: false }, L = { films: "", voyages: "" };
 
 /* ---- Rangement dans l'appareil ---- */
 let base = null;
@@ -99,6 +100,42 @@ const ligne = (g, d, sous = "", cl = "") => `<div class="ligne ${cl}"><div>${g}$
 const carte = (titre, corps) => `<section class="carte">${titre ? `<h2>${titre}</h2>` : ""}${corps}</section>`;
 const options = (l, choisi) => l.map(([v, t]) => `<option value="${e(v)}"${String(v) === String(choisi) ? " selected" : ""}>${e(t)}</option>`).join("");
 
+/* ---- Filtres : cachés par défaut derrière l'icône de l'en-tête ---- */
+let FILTRE = false;
+const VOIR = { avenir: "À venir", passees: "Passées", entrees: "Entrées", sorties: "Sorties" };
+const REMB = { attente: "À rembourser", fait: "Remboursé", credit: "Crédits qui remboursent", sans: "Sans remboursement" };
+const nomRec = (t) => String(t.recurrence || "").replace(/^🔁\s*/, "").split("|")[0].trim();
+const contient = (texte, q) => { const x = plat(texte); return plat(q).split(/\s+/).filter(Boolean).every((m) => x.includes(m)); };
+const actifs = (vue) => (vue === "transactions" ? [F.q && `« ${F.q} »`, F.type, F.carte, F.mois && nomMois(F.mois), F.commentaire && `commentaire « ${F.commentaire} »`,
+    F.categorie && `fractionné : ${F.categorie}`, F.personne, REMB[F.remb], F.recurrence === "*" ? "Toutes les récurrences" : F.recurrence, F.groupe && `budget ${F.groupe}`, F.description && `relevé « ${F.description} »`]
+  : vue === "planification" ? [P.q && `« ${P.q} »`, VOIR[P.voir]] : []).filter(Boolean);
+const rappel = (vue) => { const a = actifs(vue); return a.length ? `<div class="actifs"><span>Filtre : <b>${e(a.join(" · "))}</b></span><button type="button" data-effacer>Effacer</button></div>` : ""; };
+function icone() {
+  const b = $("filtrer"), a = actifs(VUE).length;
+  b.hidden = !["transactions", "planification"].includes(VUE);
+  b.setAttribute("aria-expanded", FILTRE); b.classList.toggle("actif", a > 0);
+  b.setAttribute("aria-label", a ? "Filtres (actifs)" : "Filtres");
+}
+// Part d'une personne : tout ce qui n'est pas fractionné appartient à la famille ; null = pas concernée
+function partDe(t, qui) {
+  const l = t.parts?.personnes?.length ? t.parts.personnes : [["Famille", t.montant]], p = l.find(([n]) => n === qui);
+  return p ? p[1] : null;
+}
+const partCat = (t, cat) => t.parts?.categories?.find(([n]) => n === cat)?.[1] ?? null;
+// Montant qui compte selon le filtre : la part de la personne, de la catégorie, ou des deux
+function compte(t) {
+  const p = F.personne ? partDe(t, F.personne) : null, c = F.categorie ? partCat(t, F.categorie) : null;
+  if (p !== null && c !== null) return t.montant ? Math.round(p * c / t.montant * 100) / 100 : 0;
+  return p ?? c ?? t.montant;
+}
+function garder(t) {
+  return (!F.carte || t.carte === F.carte) && (!F.type || t.type === F.type) && (!F.mois || t.date.startsWith(F.mois)) && (!F.groupe || t.groupe === F.groupe)
+    && (!F.personne || partDe(t, F.personne) !== null) && (!F.categorie || partCat(t, F.categorie) !== null)
+    && (!F.recurrence || (F.recurrence === "*" ? !!t.recurrence : nomRec(t) === F.recurrence))
+    && (!F.remb || { attente: t.remboursement === "À rembourser", fait: t.remboursement === "Remboursé", credit: !!t.rembourse?.length, sans: !t.remboursement && !t.rembourse?.length }[F.remb])
+    && (!F.commentaire || contient(t.commentaires, F.commentaire)) && (!F.description || contient(t.description, F.description)) && (!F.q || contient(t.cherche, F.q));
+}
+
 /* ---- Vues ---- */
 const VUES = {
   accueil() {
@@ -117,30 +154,33 @@ const VUES = {
     if (w) h += carte(`Semaine du ${jour(w.lundi)} au ${jour(w.dimanche)}`, w.lignes.map((l) => budget(l.groupe, l.depense, l.budget)).join(""));
     if (D.attente.length) h += carte("À rembourser", D.attente.map((t) => ligne(e(t.nom), nb(t.reste), [jour(t.date), e(t.note)].filter(Boolean).join(" · "))).join(""));
     const recentes = TX.slice(0, 5);
-    h += carte("Dernières dépenses", recentes.map(tx).join("") + `<button type="button" class="plein" data-aller="transactions">Voir toutes les dépenses</button>`);
+    h += carte("Dernières dépenses", recentes.map((t) => tx(t)).join("") + `<button type="button" class="plein" data-aller="transactions">Voir toutes les dépenses</button>`);
     return h + `<button type="button" data-oublier>Retirer mes données de cet appareil</button>`;
   },
   transactions() {
     const uniques = (k) => [...new Set(TX.map((t) => t[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
-    return `<section class="carte champs">
-      <label class="large">Chercher<input id="fq" type="search" value="${e(F.q)}" placeholder="Nom, commentaire, montant" autocomplete="off"></label>
-      <label>Type<select data-f="type">${options([["", "Tous"], ...uniques("type").map((x) => [x, x])], F.type)}</select></label>
-      <label>Carte<select data-f="carte">${options([["", "Toutes"], ...uniques("carte").map((x) => [x, x])], F.carte)}</select></label>
-      <label class="large">Mois<select data-f="mois">${options([["", "Tous"], ...[...new Set(TX.map((t) => t.date.slice(0, 7)))].map((m) => [m, nomMois(m)])], F.mois)}</select></label>
+    const noms = (k) => [...new Set(TX.flatMap((t) => (t.parts?.[k] || []).map(([n]) => n)))].filter((n) => n !== "Famille").sort((a, b) => a.localeCompare(b, "fr"));
+    const personnes = noms("personnes"), categories = noms("categories"), rec = [...new Set(TX.map(nomRec).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+    const choix = (titre, k, l, tous = "Tous") => `<label>${titre}<select data-f="${k}">${options([["", tous], ...l], F[k])}</select></label>`;
+    const deux = (l) => l.map((x) => [x, x]);
+    return `<section class="carte champs"${FILTRE ? "" : " hidden"}>
+      <label class="large">Chercher partout<input data-t="q" id="fq" type="search" value="${e(F.q)}" placeholder="Nom, commentaire, montant" autocomplete="off"></label>
+      ${choix("Type", "type", deux(uniques("type")))}${choix("Carte", "carte", deux(uniques("carte")), "Toutes")}
+      ${choix("Mois", "mois", [...new Set(TX.map((t) => t.date.slice(0, 7)))].map((m) => [m, nomMois(m)]))}${choix("Budget", "groupe", deux(uniques("groupe")))}
+      ${categories.length ? choix("Fractionné : catégorie", "categorie", deux(categories), "Toutes") : ""}${personnes.length ? choix("Fractionné : personne", "personne", deux(["Famille", ...personnes]), "Toutes") : ""}
+      ${choix("Remboursement", "remb", Object.entries(REMB))}${choix("Récurrence", "recurrence", [["*", "Toutes les récurrences"], ...deux(rec)])}
+      <label class="large">Commentaire<input data-t="commentaire" type="search" value="${e(F.commentaire)}" autocomplete="off"></label>
+      <label class="large">Description du relevé<input data-t="description" type="search" value="${e(F.description)}" autocomplete="off"></label>
     </section><section class="carte" id="liste">${listeTx()}</section>`;
   },
   planification() {
     const p = D.planification;
     if (!p) return carte("", "Aucune planification dans cette copie.");
-    const debut = P.passes ? 0 : p.courant;
-    const h = p.blocs.map((b, i) => [b, i]).slice(debut).map(([b, i]) => `<details class="carte bloc"${i === p.courant ? " open" : ""}><summary>
-      <b>${jour(b.debut)} au ${jour(b.fin)}${i === p.courant ? " · en cours" : ""}</b>
-      <span class="ligne"><span>Solde à la fin</span><b class="${b.solde < 0 ? "neg" : "pos"}">${nb(b.solde)}</b></span>
-      <span class="doux">Entrées ${nb(b.entrees)} · Sorties ${nb(b.sorties)}${b.mouv_marge ? ` · Marge ${b.mouv_marge > 0 ? "+" : ""}${nb(b.mouv_marge)}` : ""}</span>
-      <span class="doux">Marge utilisée ${nb(b.marge)}${b.limite == null ? "" : ` · reste ${b.limite_estimee ? "≈ " : ""}${rond(b.limite - b.marge)}`}</span></summary>
-      ${ligne("Solde d'ouverture", sou(b.ouverture))}
-      ${b.lignes.map((l) => ligne(`${e(l.nom)}${l.passee ? " ✓" : ""}`, `${sou(l.montant)}<div class="doux">${nb(l.solde)}</div>`, [jour(l.date), e(l.type || l.categorie), e(l.dest), e(l.note)].filter(Boolean).join(" · "), l.passee ? "faite" : "")).join("")}</details>`).join("");
-    return `${p.courant ? `<button type="button" data-passes>${P.passes ? "Cacher les blocs passés" : "Voir les blocs passés"}</button>` : ""}<div class="doux">✓ = passée. Le petit montant est le solde après la ligne.</div>${h}`;
+    return `<section class="carte champs"${FILTRE ? "" : " hidden"}>
+      <label class="large">Chercher<input id="pq" type="search" value="${e(P.q)}" placeholder="Nom, note, montant" autocomplete="off"></label>
+      <label>Voir<select data-p="voir">${options([["", "Tout"], ...Object.entries(VOIR)], P.voir)}</select></label>
+      <label>Blocs passés<select data-p="passes">${options([["", "Cachés"], ["1", "Affichés"]], P.passes ? "1" : "")}</select></label>
+    </section><div id="liste" class="blocs">${listePlanif()}</div>`;
   },
   films() { return vueLoisirs("films"); },
   voyages() { return vueLoisirs("voyages"); },
@@ -151,18 +191,41 @@ function vueLoisirs(quoi) {
 }
 function barre(nom, v, max, sous = "", trop = false) { return `<div class="ligne barre"><div><span>${e(nom)}</span><b>${nb(v)}</b></div>${sous ? `<div class="doux">${sous}</div>` : ""}<progress max="${max}" value="${Math.max(0, v)}"${trop ? ' class="trop"' : ""} aria-label="${e(nom)}"></progress></div>`; }
 function budget(nom, v, b) { return b ? barre(nom, v, b, v > b ? `<span class="neg">Dépassé de ${nb(v - b)}</span> sur ${rond(b)}` : `Reste ${nb(b - v)} sur ${rond(b)}`, v > b) : ligne(e(nom), nb(v)); }
-function tx(t) {
-  const lignes = [["Description", t.description], ["Commentaire", t.commentaires], ["Remboursement", t.remboursement], ["Fractionné", t.fractionne], ["Groupe", t.groupe], ["Récurrence", t.recurrence]].filter(([, v]) => v);
-  return `<details class="tx"><summary class="ligne ${t.pending ? "attente" : ""}"><div>${e(t.nom)}<div class="doux">${[jour(t.date), e(t.type), e(t.carte), t.pending ? "en attente" : ""].filter(Boolean).join(" · ")}</div></div><div>${sou(t.montant)}</div></summary><div class="detail">${lignes.map(([k, v]) => `<b>${k} :</b> ${e(v)}`).join("<br>")}</div></details>`;
+function tx(t, qui = "") {
+  const part = ([n, m]) => `<div class="part"><span>${e(n)}</span><span>${t.montant ? `<span class="doux">${(m / t.montant * 100).toLocaleString("fr-CA", { maximumFractionDigits: 1 })} %</span> ` : ""}${nb(m)}</span></div>`;
+  const parts = (l) => (l || []).map(part).join("");
+  const liens = (l) => (l || []).map((x) => `<div>${/^\d{4}-\d\d-\d\d/.test(x) ? jour(x, true) + e(x.slice(10)) : e(x)}</div>`).join("");
+  // Une copie envoyée par une ancienne version de Budget n'a que le résumé du fractionnement
+  const champs = [["Commentaire", e(t.commentaires)], ["Fractionné par catégorie", parts(t.parts?.categories)], ["Fractionné par personne", parts(t.parts?.personnes)],
+    ["Fractionné", t.parts ? "" : e(t.fractionne)], ["Remboursement", e(t.remboursement)], ["Remboursé par", liens(t.rembourse_par)], ["Rembourse", liens(t.rembourse)],
+    ["Récurrence", e(String(t.recurrence || "").replace(/^🔁\s*/, ""))], ["Budget", e(t.groupe === "Exclu" ? "Exclu des dépenses" : t.groupe)], ["Description du relevé", e(t.description)]].filter(([, v]) => v);
+  return `<details class="tx"><summary class="ligne ${t.pending ? "attente" : ""}"><div>${e(t.nom)}<div class="doux">${[jour(t.date), e(t.type), e(t.carte), t.pending ? "en attente" : "", qui && compte(t) !== t.montant ? `part ${e(qui)} : ${nb(compte(t))}` : ""].filter(Boolean).join(" · ")}</div></div><div>${sou(t.montant)}</div></summary><dl class="detail">${champs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></details>`;
+}
+function listePlanif() {
+  const p = D.planification, mots = plat(P.q).split(/\s+/).filter(Boolean), filtre = mots.length || P.voir;
+  const garde = (l) => (P.voir === "avenir" ? !l.passee : P.voir === "passees" ? l.passee : P.voir === "entrees" ? l.montant > 0 : P.voir === "sorties" ? l.montant < 0 : true)
+    && mots.every((m) => plat([l.nom, l.note, l.type, l.categorie, l.dest, l.montant.toFixed(2).replace(".", ",")].join(" ")).includes(m));
+  let n = 0, total = 0;
+  const h = p.blocs.map((b, i) => [b, i, filtre ? b.lignes.filter(garde) : b.lignes]).slice(P.passes ? 0 : p.courant).filter(([, , l]) => !filtre || l.length).map(([b, i, lignes]) => {
+    n += lignes.length; total += lignes.reduce((s, l) => s + l.montant, 0);
+    return `<details class="carte bloc"${filtre || i === p.courant ? " open" : ""}><summary>
+      <b>${jour(b.debut)} au ${jour(b.fin)}${i === p.courant ? " · en cours" : ""}</b>
+      <span class="ligne"><span>Solde à la fin</span><b class="${b.solde < 0 ? "neg" : "pos"}">${nb(b.solde)}</b></span>
+      <span class="doux">Entrées ${nb(b.entrees)} · Sorties ${nb(b.sorties)}${b.mouv_marge ? ` · Marge ${b.mouv_marge > 0 ? "+" : ""}${nb(b.mouv_marge)}` : ""}</span>
+      <span class="doux">Marge utilisée ${nb(b.marge)}${b.limite == null ? "" : ` · reste ${b.limite_estimee ? "≈ " : ""}${rond(b.limite - b.marge)}`}</span></summary>
+      ${filtre ? "" : ligne("Solde d'ouverture", sou(b.ouverture))}
+      ${lignes.map((l) => ligne(`${e(l.nom)}${l.passee ? " ✓" : ""}`, `${sou(l.montant)}<div class="doux">${nb(l.solde)}</div>`, [jour(l.date), e(l.type || l.categorie), e(l.dest), e(l.note)].filter(Boolean).join(" · "), l.passee ? "faite" : "")).join("")}</details>`;
+  }).join("");
+  const tete = filtre ? `<section class="carte">${rappel("planification")}<div class="doux">${n} ligne${n > 1 ? "s" : ""} · total ${nb(total)}${P.passes ? "" : " · blocs passés cachés"}</div></section>` : "";
+  return `${tete}<div class="doux">✓ = passée. Le petit montant est le solde après la ligne.</div>${h}`;
 }
 function listeTx() {
-  const mots = plat(F.q).split(/\s+/).filter(Boolean);
-  const l = TX.filter((t) => (!F.carte || t.carte === F.carte) && (!F.type || t.type === F.type) && (!F.mois || t.date.startsWith(F.mois)) && mots.every((m) => t.cherche.includes(m)));
+  const l = TX.filter(garder), part = [F.personne, F.categorie].filter(Boolean).join(", ");
   // Les paiements de carte (groupe « Exclu ») annuleraient les achats dans les totaux
   const achats = l.filter((t) => t.groupe !== "Exclu"), totaux = {};
-  for (const t of achats) totaux[t.date.slice(0, 7)] = (totaux[t.date.slice(0, 7)] || 0) + t.montant;
-  let h = `<div class="doux">${l.length} transaction${l.length > 1 ? "s" : ""} · ${nb(achats.reduce((s, t) => s + t.montant, 0))} sans les paiements de carte</div>`, mois = "";
-  for (const t of l.slice(0, F.nb)) { const m = t.date.slice(0, 7); if (m !== mois) { mois = m; h += `<div class="mois"><span>${nomMois(m)}</span><span>${nb(totaux[m] || 0)}</span></div>`; } h += tx(t); }
+  for (const t of achats) totaux[t.date.slice(0, 7)] = (totaux[t.date.slice(0, 7)] || 0) + compte(t);
+  let h = rappel("transactions") + `<div class="doux">${l.length} transaction${l.length > 1 ? "s" : ""} · ${nb(achats.reduce((s, t) => s + compte(t), 0))} ${part ? `pour ${e(part)}, ` : ""}sans les paiements de carte</div>`, mois = "";
+  for (const t of l.slice(0, F.nb)) { const m = t.date.slice(0, 7); if (m !== mois) { mois = m; h += `<div class="mois"><span>${nomMois(m)}</span><span>${nb(totaux[m] || 0)}</span></div>`; } h += tx(t, part); }
   return h + (l.length > F.nb ? `<button type="button" class="plein" data-plus>Voir la suite (${l.length - F.nb})</button>` : "");
 }
 function lien(u) { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? `<a href="${e(x.href)}" target="_blank" rel="noopener noreferrer">Ouvrir le lien</a>` : ""; } catch { return ""; } }
@@ -182,12 +245,12 @@ function listeLoisirs(quoi) {
 }
 function dessiner() {
   $("entete").hidden = $("menu").hidden = false;
-  $("titre").textContent = TITRES[VUE];
+  $("titre").textContent = TITRES[VUE]; icone();
   $("contenu").innerHTML = VUES[VUE]();
   for (const b of $("menu").children) b.dataset.vue === VUE ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   fraicheur();
 }
-function aller(vue) { if (!VUES[vue] || !D) return; VUE = vue; F.nb = 100; dessiner(); scrollTo(0, 0); }
+function aller(vue) { if (!VUES[vue] || !D) return; VUE = vue; FILTRE = false; F.nb = 100; dessiner(); scrollTo(0, 0); }
 
 /* ---- Première ouverture ---- */
 function entree(message = "", recu = null) {
@@ -221,23 +284,29 @@ async function oublier() {
 
 /* ---- Événements ---- */
 $("menu").addEventListener("click", (ev) => { const b = ev.target.closest("[data-vue]"); if (b) aller(b.dataset.vue); });
+$("filtrer").addEventListener("click", () => {
+  FILTRE = !FILTRE; $("contenu").querySelector(".champs")?.toggleAttribute("hidden", !FILTRE); icone();
+  if (FILTRE) scrollTo(0, 0);
+});
 $("actualiser").addEventListener("click", actualiser);
 $("contenu").addEventListener("click", (ev) => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.aller) aller(b.dataset.aller);
   else if ("oublier" in b.dataset) oublier();
-  else if ("passes" in b.dataset) { P.passes = !P.passes; dessiner(); }
+  else if ("effacer" in b.dataset) { if (VUE === "transactions") Object.assign(F, VIDE); else Object.assign(P, { q: "", voir: "" }); dessiner(); }
   else if ("plus" in b.dataset) { F.nb += 200; $("liste").innerHTML = listeTx(); }
 });
 $("contenu").addEventListener("change", (ev) => {
   const s = ev.target;
-  if (s.dataset.f) { F[s.dataset.f] = s.value; F.nb = 100; $("liste").innerHTML = listeTx(); }
+  if (s.dataset.f) { F[s.dataset.f] = s.value; F.nb = 100; $("liste").innerHTML = listeTx(); icone(); }
+  if (s.dataset.p) { P[s.dataset.p] = s.dataset.p === "passes" ? !!s.value : s.value; $("liste").innerHTML = listePlanif(); icone(); }
 });
 let minuterie;
 $("contenu").addEventListener("input", (ev) => {
-  if (ev.target.id !== "fq" && ev.target.id !== "lq") return;
+  const champ = ev.target.dataset.t;
+  if (!champ && !["pq", "lq"].includes(ev.target.id)) return;
   clearTimeout(minuterie);
-  minuterie = setTimeout(() => { if (!$("liste")) return; if (VUE === "transactions") { F.q = $("fq").value; F.nb = 100; $("liste").innerHTML = listeTx(); } else if (VUE in L) { L[VUE] = $("lq").value; $("liste").innerHTML = listeLoisirs(VUE); } }, 150);
+  minuterie = setTimeout(() => { if (!$("liste")) return; if (VUE === "transactions") { if (champ) F[champ] = ev.target.value; F.nb = 100; $("liste").innerHTML = listeTx(); icone(); } else if (VUE === "planification") { P.q = $("pq").value; $("liste").innerHTML = listePlanif(); icone(); } else if (VUE in L) { L[VUE] = $("lq").value; $("liste").innerHTML = listeLoisirs(VUE); } }, 150);
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - DERNIER_ESSAI > 60000) actualiser(); });
 (async () => {
