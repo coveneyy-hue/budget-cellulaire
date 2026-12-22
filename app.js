@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 let REG = null, CLE = null, D = null, TX = [], VUE = "accueil", OCCUPE = false, ERREUR = "", DERNIER_ESSAI = 0;
 const F = { q: "", carte: "", type: "", mois: "", nb: 100 };
-const A = { annee: null, mois: "total" }, P = { passes: false }, L = { quoi: "voyages", q: "" };
+const P = { passes: false }, L = { films: "", voyages: "" };
 
 /* ---- Rangement dans l'appareil ---- */
 let base = null;
@@ -142,24 +142,13 @@ const VUES = {
       ${b.lignes.map((l) => ligne(`${e(l.nom)}${l.passee ? " ✓" : ""}`, `${sou(l.montant)}<div class="doux">${nb(l.solde)}</div>`, [jour(l.date), e(l.type || l.categorie), e(l.dest), e(l.note)].filter(Boolean).join(" · "), l.passee ? "faite" : "")).join("")}</details>`).join("");
     return `${p.courant ? `<button type="button" data-passes>${P.passes ? "Cacher les blocs passés" : "Voir les blocs passés"}</button>` : ""}<div class="doux">✓ = passée. Le petit montant est le solde après la ligne.</div>${h}`;
   },
-  analyse() {
-    if (!D.analyse.length) return carte("", "Aucune dépense dans cette copie.");
-    const an = D.analyse.find((x) => x.annee === A.annee) || D.analyse[0], m = A.mois;
-    const tri = (l) => l.filter((x) => x[m] && !/^(sous-)?total/i.test(x.libelle)).sort((a, b) => b[m] - a[m]), max = (l) => Math.max(1, ...l.map((x) => x[m]));
-    const bloc = (titre, l, note = "") => { const t = tri(l), mx = max(t); return carte(titre, (note ? `<div class="doux">${note}</div>` : "") + (t.length ? t.map((x) => barre(x.libelle, x[m], mx)).join("") : `<div class="doux">Rien pour cette période.</div>`)); };
-    const r = D.abonnements_resume, actifs = D.abonnements.filter((x) => x.cout_mois);
-    return `<section class="carte champs"><label>Année<select data-a="annee">${options(D.analyse.map((x) => [x.annee, x.annee]), an.annee)}</select></label>
-      <label>Mois<select data-a="mois">${options([["total", "Toute l'année"], ...D.mois.map((x) => [x, x])], m)}</select></label></section>
-      ${carte("Synthèse", an.synthese.filter((x) => typeof x[m] === "number").map((x) => ligne(e(x.libelle), sou(x[m]))).join(""))}
-      ${bloc("Par type", an.par_type)}${bloc("Par personne", an.personnes)}
-      ${carte("Abonnements", `<div class="doux">${r.nb_actifs ?? 0} actifs · ${nb(r.cout_mensuel ?? 0)} par mois</div>` + actifs.map((x) => ligne(e(x.abonnement), `${nb(x.cout_mois)}<div class="doux">par mois</div>`, [e(x.frequence), e(x.carte), x.prochaine ? `prochain : ${jour(x.prochaine)}` : ""].filter(Boolean).join(" · "))).join(""))}`;
-  },
-  loisirs() {
-    return `<div class="onglets">${[["voyages", "Voyages"], ["films", "Films"]].map(([k, t]) => `<button type="button" data-loisir="${k}" aria-pressed="${L.quoi === k}">${t}</button>`).join("")}</div>
-      <section class="carte"><label>Chercher<input id="lq" type="search" value="${e(L.q)}" autocomplete="off"></label></section><div id="liste" class="carte">${listeLoisirs()}</div>`;
-  },
+  films() { return vueLoisirs("films"); },
+  voyages() { return vueLoisirs("voyages"); },
 };
-const TITRES = { accueil: "Accueil", transactions: "Dépenses", planification: "Planification", analyse: "Analyse", loisirs: "Loisirs" };
+const TITRES = { accueil: "Accueil", transactions: "Dépenses", planification: "Planification", films: "Films", voyages: "Voyages" };
+function vueLoisirs(quoi) {
+  return `<section class="carte"><label>Chercher<input id="lq" type="search" value="${e(L[quoi])}" autocomplete="off"></label></section><div id="liste" class="carte">${listeLoisirs(quoi)}</div>`;
+}
 function barre(nom, v, max, sous = "", trop = false) { return `<div class="ligne barre"><div><span>${e(nom)}</span><b>${nb(v)}</b></div>${sous ? `<div class="doux">${sous}</div>` : ""}<progress max="${max}" value="${Math.max(0, v)}"${trop ? ' class="trop"' : ""} aria-label="${e(nom)}"></progress></div>`; }
 function budget(nom, v, b) { return b ? barre(nom, v, b, v > b ? `<span class="neg">Dépassé de ${nb(v - b)}</span> sur ${rond(b)}` : `Reste ${nb(b - v)} sur ${rond(b)}`, v > b) : ligne(e(nom), nb(v)); }
 function tx(t) {
@@ -177,9 +166,9 @@ function listeTx() {
   return h + (l.length > F.nb ? `<button type="button" class="plein" data-plus>Voir la suite (${l.length - F.nb})</button>` : "");
 }
 function lien(u) { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? `<a href="${e(x.href)}" target="_blank" rel="noopener noreferrer">Ouvrir le lien</a>` : ""; } catch { return ""; } }
-function listeLoisirs() {
-  const ok = (...c) => plat(L.q).split(/\s+/).filter(Boolean).every((m) => plat(c.join(" ")).includes(m));
-  if (L.quoi === "films") {
+function listeLoisirs(quoi) {
+  const ok = (...c) => plat(L[quoi]).split(/\s+/).filter(Boolean).every((m) => plat(c.join(" ")).includes(m));
+  if (quoi === "films") {
     const l = D.films.filter((f) => ok(f.nom, f.fournisseur, f.compte, f.langues, f.date)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
     return `<div class="doux">${l.length} film${l.length > 1 ? "s" : ""}</div>` + l.map((f) => ligne(e(f.nom), f.cout == null ? "" : nb(f.cout), [jour(f.date, true), e(f.fournisseur), e(f.langues), e(f.compte)].filter(Boolean).join(" · "))).join("");
   }
@@ -239,18 +228,16 @@ $("contenu").addEventListener("click", (ev) => {
   else if ("oublier" in b.dataset) oublier();
   else if ("passes" in b.dataset) { P.passes = !P.passes; dessiner(); }
   else if ("plus" in b.dataset) { F.nb += 200; $("liste").innerHTML = listeTx(); }
-  else if (b.dataset.loisir) { L.quoi = b.dataset.loisir; dessiner(); }
 });
 $("contenu").addEventListener("change", (ev) => {
   const s = ev.target;
   if (s.dataset.f) { F[s.dataset.f] = s.value; F.nb = 100; $("liste").innerHTML = listeTx(); }
-  if (s.dataset.a) { A[s.dataset.a] = s.dataset.a === "annee" ? +s.value : s.value; dessiner(); }
 });
 let minuterie;
 $("contenu").addEventListener("input", (ev) => {
   if (ev.target.id !== "fq" && ev.target.id !== "lq") return;
   clearTimeout(minuterie);
-  minuterie = setTimeout(() => { if (!$("liste")) return; if (VUE === "transactions") { F.q = $("fq").value; F.nb = 100; $("liste").innerHTML = listeTx(); } else if (VUE === "loisirs") { L.q = $("lq").value; $("liste").innerHTML = listeLoisirs(); } }, 150);
+  minuterie = setTimeout(() => { if (!$("liste")) return; if (VUE === "transactions") { F.q = $("fq").value; F.nb = 100; $("liste").innerHTML = listeTx(); } else if (VUE in L) { L[VUE] = $("lq").value; $("liste").innerHTML = listeLoisirs(VUE); } }, 150);
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - DERNIER_ESSAI > 60000) actualiser(); });
 (async () => {
