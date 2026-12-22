@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://api.github.com; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f766e">
+<title>Budget</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="entete" hidden>
+  <img src="logo.svg" alt="" width="30" height="30">
+  <div><h1 id="titre">Accueil</h1><div id="fraicheur" role="status"></div></div>
+  <button id="actualiser" type="button">Actualiser</button>
+</header>
+<main id="contenu"></main>
+<nav id="menu" aria-label="Sections" hidden>
+  <button type="button" data-vue="accueil">Accueil</button>
+  <button type="button" data-vue="transactions">Dépenses</button>
+  <button type="button" data-vue="planification">Planif.</button>
+  <button type="button" data-vue="analyse">Analyse</button>
+  <button type="button" data-vue="loisirs">Loisirs</button>
+</nav>
+<noscript>Cette application a besoin de JavaScript.</noscript>
+<script src="app.js"></script>
+</body>
+</html>
