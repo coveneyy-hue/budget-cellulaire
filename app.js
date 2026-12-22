@@ -57,7 +57,7 @@ async function telecharger(reg, etag) {
 function charger(donnees) {
   D = donnees;
   const c = D.transactions.colonnes;
-  TX = D.transactions.lignes.map((l) => { const t = Object.fromEntries(c.map((k, i) => [k, l[i]])); t.cherche = plat([t.nom, t.description, t.type, t.commentaires, t.remboursement, t.fractionne, t.recurrence, t.carte, t.date, t.montant.toFixed(2).replace(".", ",")].join(" ")); return t; })
+  TX = D.transactions.lignes.map((l) => { const t = Object.fromEntries(c.map((k, i) => [k, l[i]])); t.cherche = plat([t.nom, t.description, t.type, t.commentaires, t.remboursement, t.fractionne, t.recurrence, t.carte, t.date, t.montant.toFixed(2).replace(".", ","), t.certificat && "certificat"].join(" ")); return t; })
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
@@ -166,6 +166,7 @@ const VUES = {
     h += carte("Cartes de crédit", ["AMEX", "CIBC", "TOTAL"].map((c) => ligne(c === "TOTAL" ? "<b>Total</b>" : c, `<b>${nb(s[c].sans_attente)}</b>`, [Math.abs(s[c].complet - s[c].sans_attente) >= .005 ? `Avec les transactions en attente : ${nb(s[c].complet)}` : "", verif(s[c])].filter(Boolean).join("<br>"))).join(""));
     if (w) h += carte(`Semaine du ${jour(w.lundi)} au ${jour(w.dimanche)}`, w.lignes.map((l) => budget(l.groupe, l.depense, l.budget)).join(""));
     if (D.attente.length) h += carte("À rembourser", D.attente.map((t) => ligne(e(t.nom), nb(t.reste), [jour(t.date), e(t.note)].filter(Boolean).join(" · "))).join(""));
+    h += certificats();
     const recentes = TX.slice(0, 5);
     h += carte("Dernières dépenses", recentes.map((t) => tx(t)).join("") + `<button type="button" class="plein" data-aller="transactions">Voir toutes les dépenses</button>`);
     return h + `<button type="button" data-oublier>Retirer mes données de cet appareil</button>`;
@@ -206,13 +207,21 @@ function vueLoisirs(quoi) {
 }
 function barre(nom, v, max, sous = "", trop = false) { return `<div class="ligne barre"><div><span>${e(nom)}</span><b>${nb(v)}</b></div>${sous ? `<div class="doux">${sous}</div>` : ""}<progress max="${max}" value="${Math.max(0, v)}"${trop ? ' class="trop"' : ""} aria-label="${e(nom)}"></progress></div>`; }
 function budget(nom, v, b) { return b ? barre(nom, v, b, v > b ? `<span class="neg">Dépassé de ${nb(v - b)}</span> sur ${rond(b)}` : `Reste ${nb(b - v)} sur ${rond(b)}`, v > b) : ligne(e(nom), nb(v)); }
+// Absent d'une copie envoyée par une ancienne version de Budget
+function certificats() {
+  const c = D.certificats;
+  if (!c?.soldes.length) return "";
+  const usages = c.utilisations.map((u) => ligne(e(u.note || u.commerce), nb(u.montant), [jour(u.date), e(u.commerce), (u.personnes || []).map(([n, m]) => `${e(n)} ${nb(m)}`).join(", ")].filter(Boolean).join(" · "))).join("");
+  return carte("Certificats", c.soldes.map((s) => ligne(e(s.commerce), `<b>${nb(s.solde)}</b>`)).join("")
+    + (usages ? `<details class="tx"><summary class="ligne"><span>Certificats utilisés</span><span>${c.utilisations.length}</span></summary>${usages}</details>` : ""));
+}
 function tx(t, qui = "") {
   const part = ([n, m]) => `<div class="part"><span>${e(n)}</span><span>${t.montant ? `<span class="doux">${(m / t.montant * 100).toLocaleString("fr-CA", { maximumFractionDigits: 1 })} %</span> ` : ""}${nb(m)}</span></div>`;
   const parts = (l) => (l || []).map(part).join("");
   const liens = (l) => (l || []).map((x) => `<div>${/^\d{4}-\d\d-\d\d/.test(x) ? jour(x, true) + e(x.slice(10)) : e(x)}</div>`).join("");
   // Une copie envoyée par une ancienne version de Budget n'a que le résumé du fractionnement
   const champs = [["Commentaire", e(t.commentaires)], ["Fractionné par catégorie", parts(t.parts?.categories)], ["Fractionné par personne", parts(t.parts?.personnes)],
-    ["Fractionné", t.parts ? "" : e(t.fractionne)], ["Remboursement", e(t.remboursement)], ["Remboursé par", liens(t.rembourse_par)], ["Rembourse", liens(t.rembourse)],
+    ["Fractionné", t.parts || t.certificat ? "" : e(t.fractionne)], ["Certificat", e(t.certificat)], ["Remboursement", e(t.remboursement)], ["Remboursé par", liens(t.rembourse_par)], ["Rembourse", liens(t.rembourse)],
     ["Récurrence", e(String(t.recurrence || "").replace(/^🔁\s*/, ""))], ["Budget", e(t.groupe === "Exclu" ? "Exclu des dépenses" : t.groupe)], ["Description du relevé", e(t.description)]].filter(([, v]) => v);
   return `<details class="tx"><summary class="ligne ${t.pending ? "attente" : ""}"><div>${e(t.nom)}<div class="doux">${[jour(t.date), e(t.type), e(t.carte), t.pending ? "en attente" : "", qui && compte(t) !== t.montant ? `part ${e(qui)} : ${nb(compte(t))}` : ""].filter(Boolean).join(" · ")}</div></div><div>${sou(t.montant)}</div></summary><dl class="detail">${champs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></details>`;
 }
