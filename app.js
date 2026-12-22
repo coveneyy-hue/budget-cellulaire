@@ -137,6 +137,24 @@ function garder(t) {
     && (!F.commentaire || contient(t.commentaires, F.commentaire)) && (!F.description || contient(t.description, F.description)) && (!F.q || contient(t.cherche, F.q));
 }
 
+/* ---- Tri par date : un sens par page, gardé dans l'appareil ; la plus récente en haut par défaut ---- */
+const CLE_TRI = "budget-consultation-tri";
+let TRIS = {};
+try { TRIS = JSON.parse(localStorage.getItem(CLE_TRI)) || {}; } catch { /* réglage illisible : la plus récente en haut */ }
+const ancienne = (vue) => TRIS[vue] === "ancienne";
+const texteTri = (vue) => (ancienne(vue) ? "Date ↑ · la plus ancienne en haut" : "Date ↓ · la plus récente en haut");
+const boutonTri = (vue) => `<button type="button" class="tri" data-tri title="Inverser le tri par date">${texteTri(vue)}</button>`;
+function trier(b) {
+  if (ancienne(VUE)) delete TRIS[VUE]; else TRIS[VUE] = "ancienne";
+  try { localStorage.setItem(CLE_TRI, JSON.stringify(TRIS)); } catch { /* stockage refusé : le tri dure le temps de la visite */ }
+  b.textContent = texteTri(VUE);
+  if (VUE === "transactions") { F.nb = 100; $("liste").innerHTML = listeTx(); return; }
+  // Les blocs restent à leur place, ouverts ou fermés comme avant
+  const ouverts = [...$("liste").querySelectorAll(".bloc")].map((x) => x.open);
+  $("liste").innerHTML = listePlanif();
+  $("liste").querySelectorAll(".bloc").forEach((x, i) => { x.open = ouverts[i]; });
+}
+
 /* ---- Zoom : un réglage par page, gardé dans l'appareil ---- */
 const CLE_ZOOM = "budget-consultation-zoom", ZOOM_MIN = 70, ZOOM_MAX = 160;
 let ZOOMS = {};
@@ -186,7 +204,7 @@ const VUES = {
       <label class="large">Commentaire<input data-t="commentaire" type="search" value="${e(F.commentaire)}" autocomplete="off"></label>
       <label class="large">Description du relevé<input data-t="description" type="search" value="${e(F.description)}" autocomplete="off"></label>
       <button type="button" class="large" data-effacer>Effacer les filtres</button>
-    </section><section class="carte" id="liste">${listeTx()}</section>`;
+    </section>${boutonTri("transactions")}<section class="carte" id="liste">${listeTx()}</section>`;
   },
   planification() {
     const p = D.planification;
@@ -196,7 +214,7 @@ const VUES = {
       <label>Voir<select data-p="voir">${options([["", "Tout"], ...Object.entries(VOIR)], P.voir)}</select></label>
       <label>Blocs passés<select data-p="passes">${options([["", "Cachés"], ["1", "Affichés"]], P.passes ? "1" : "")}</select></label>
       <button type="button" class="large" data-effacer>Effacer les filtres</button>
-    </section><div id="liste" class="blocs">${listePlanif()}</div>`;
+    </section>${boutonTri("planification")}<div id="liste" class="blocs">${listePlanif()}</div>`;
   },
   films() { return vueLoisirs("films"); },
   voyages() { return vueLoisirs("voyages"); },
@@ -232,19 +250,22 @@ function listePlanif() {
   let n = 0, total = 0;
   const h = p.blocs.map((b, i) => [b, i, filtre ? b.lignes.filter(garde) : b.lignes]).slice(P.passes ? 0 : p.courant).filter(([, , l]) => !filtre || l.length).map(([b, i, lignes]) => {
     n += lignes.length; total += lignes.reduce((s, l) => s + l.montant, 0);
+    // La copie arrive en ordre chronologique : à l'envers, le solde d'ouverture va en bas et chaque solde suit encore sa ligne
+    const triees = ancienne("planification") ? lignes : [...lignes].reverse(), ouverture = filtre ? "" : ligne("Solde d'ouverture", sou(b.ouverture));
     return `<details class="carte bloc"${filtre || i === p.courant ? " open" : ""}><summary>
       <b>${jour(b.debut)} au ${jour(b.fin)}${i === p.courant ? " · en cours" : ""}</b>
       <span class="ligne"><span>Solde à la fin</span><b class="${b.solde < 0 ? "neg" : "pos"}">${nb(b.solde)}</b></span>
       <span class="doux">Entrées ${nb(b.entrees)} · Sorties ${nb(b.sorties)}${b.mouv_marge ? ` · Marge ${b.mouv_marge > 0 ? "+" : ""}${nb(b.mouv_marge)}` : ""}</span>
       <span class="doux">Marge utilisée ${nb(b.marge)}${b.limite == null ? "" : ` · reste ${b.limite_estimee ? "≈ " : ""}${rond(b.limite - b.marge)}`}</span></summary>
-      ${filtre ? "" : ligne("Solde d'ouverture", sou(b.ouverture))}
-      ${lignes.map((l) => ligne(`${e(l.nom)}${l.passee ? " ✓" : ""}`, `${sou(l.montant)}<div class="doux">${nb(l.solde)}</div>`, [jour(l.date), e(l.type || l.categorie), e(l.dest), e(l.note)].filter(Boolean).join(" · "), l.passee ? "faite" : "")).join("")}</details>`;
+      ${ancienne("planification") ? ouverture : ""}
+      ${triees.map((l) => ligne(`${e(l.nom)}${l.passee ? " ✓" : ""}`, `${sou(l.montant)}<div class="doux">${nb(l.solde)}</div>`, [jour(l.date), e(l.type || l.categorie), e(l.dest), e(l.note)].filter(Boolean).join(" · "), l.passee ? "faite" : "")).join("")}${ancienne("planification") ? "" : ouverture}</details>`;
   }).join("");
   const tete = filtre ? `<section class="carte">${rappel("planification")}<div class="doux">${n} ligne${n > 1 ? "s" : ""} · total ${nb(total)}${P.passes ? "" : " · blocs passés cachés"}</div></section>` : "";
   return `${tete}<div class="doux">✓ = passée. Le petit montant est le solde après la ligne.</div>${h}`;
 }
 function listeTx() {
-  const l = TX.filter(garder), part = [F.personne, F.categorie].filter(Boolean).join(", ");
+  const l = TX.filter(garder); if (ancienne("transactions")) l.reverse();
+  const part = [F.personne, F.categorie].filter(Boolean).join(", ");
   // Les paiements de carte (groupe « Exclu ») annuleraient les achats dans les totaux
   const achats = l.filter((t) => t.groupe !== "Exclu"), totaux = {};
   for (const t of achats) totaux[t.date.slice(0, 7)] = (totaux[t.date.slice(0, 7)] || 0) + compte(t);
@@ -327,6 +348,7 @@ $("contenu").addEventListener("click", (ev) => {
   if (b.dataset.aller) aller(b.dataset.aller);
   else if ("oublier" in b.dataset) oublier();
   else if ("effacer" in b.dataset) { if (VUE === "transactions") Object.assign(F, VIDE); else Object.assign(P, { q: "", voir: "" }); dessiner(); }
+  else if ("tri" in b.dataset) trier(b);
   else if ("plus" in b.dataset) { F.nb += 200; $("liste").innerHTML = listeTx(); }
 });
 $("contenu").addEventListener("change", (ev) => {

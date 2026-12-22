@@ -25,6 +25,7 @@ button.principal { background: #0f766e; border-color: #0f766e; color: #fff; font
 @media (max-width: 480px) { header { gap: 8px; } header > img { display: none; } }
 #actualiser { flex: none; padding: 0 10px; }
 .actifs { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 14px; } .actifs > span { min-width: 0; overflow-wrap: anywhere; }
+.tri { justify-self: end; font-size: 14px; color: var(--accent); font-weight: 600; }
 button:disabled { opacity: .6; }
 :focus-visible { outline: 3px solid var(--barre); outline-offset: 2px; }
 input, select { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid var(--ligne); border-radius: 10px; background: var(--carte); }
