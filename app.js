@@ -142,12 +142,17 @@ const CLE_TRI = "budget-consultation-tri";
 let TRIS = {};
 try { TRIS = JSON.parse(localStorage.getItem(CLE_TRI)) || {}; } catch { /* réglage illisible : la plus récente en haut */ }
 const ancienne = (vue) => TRIS[vue] === "ancienne";
-const texteTri = (vue) => (ancienne(vue) ? "Date ↑ · la plus ancienne en haut" : "Date ↓ · la plus récente en haut");
-const boutonTri = (vue) => `<button type="button" class="tri" data-tri title="Inverser le tri par date">${texteTri(vue)}</button>`;
-function trier(b) {
+// Flèche vers le bas : la plus récente en haut ; vers le haut : la plus ancienne en haut
+function iconeTri() {
+  const b = $("trier"), a = ancienne(VUE);
+  b.hidden = !(VUE === "transactions" || (VUE === "planification" && D?.planification));
+  b.classList.toggle("ancienne", a);
+  b.title = a ? "Tri par date : la plus ancienne en haut" : "Tri par date : la plus récente en haut"; b.setAttribute("aria-label", b.title);
+}
+function trier() {
   if (ancienne(VUE)) delete TRIS[VUE]; else TRIS[VUE] = "ancienne";
   try { localStorage.setItem(CLE_TRI, JSON.stringify(TRIS)); } catch { /* stockage refusé : le tri dure le temps de la visite */ }
-  b.textContent = texteTri(VUE);
+  iconeTri();
   if (VUE === "transactions") { F.nb = 100; $("liste").innerHTML = listeTx(); return; }
   // Les blocs restent à leur place, ouverts ou fermés comme avant
   const ouverts = [...$("liste").querySelectorAll(".bloc")].map((x) => x.open);
@@ -204,7 +209,7 @@ const VUES = {
       <label class="large">Commentaire<input data-t="commentaire" type="search" value="${e(F.commentaire)}" autocomplete="off"></label>
       <label class="large">Description du relevé<input data-t="description" type="search" value="${e(F.description)}" autocomplete="off"></label>
       <button type="button" class="large" data-effacer>Effacer les filtres</button>
-    </section>${boutonTri("transactions")}<section class="carte" id="liste">${listeTx()}</section>`;
+    </section><section class="carte" id="liste">${listeTx()}</section>`;
   },
   planification() {
     const p = D.planification;
@@ -214,7 +219,7 @@ const VUES = {
       <label>Voir<select data-p="voir">${options([["", "Tout"], ...Object.entries(VOIR)], P.voir)}</select></label>
       <label>Blocs passés<select data-p="passes">${options([["", "Cachés"], ["1", "Affichés"]], P.passes ? "1" : "")}</select></label>
       <button type="button" class="large" data-effacer>Effacer les filtres</button>
-    </section>${boutonTri("planification")}<div id="liste" class="blocs">${listePlanif()}</div>`;
+    </section><div id="liste" class="blocs">${listePlanif()}</div>`;
   },
   films() { return vueLoisirs("films"); },
   voyages() { return vueLoisirs("voyages"); },
@@ -291,7 +296,7 @@ function listeLoisirs(quoi) {
 function dessiner() {
   $("entete").hidden = $("menu").hidden = false;
   $("titre").textContent = TITRES[VUE];
-  $("contenu").innerHTML = VUES[VUE](); icone(); zoomer(zoomDe(VUE));
+  $("contenu").innerHTML = VUES[VUE](); icone(); iconeTri(); zoomer(zoomDe(VUE));
   for (const b of $("menu").children) b.dataset.vue === VUE ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   fraicheur();
 }
@@ -333,6 +338,7 @@ $("filtrer").addEventListener("click", () => {
   FILTRE = !FILTRE; $("contenu").querySelector(".champs")?.toggleAttribute("hidden", !FILTRE); icone();
   if (FILTRE) scrollTo(0, 0);
 });
+$("trier").addEventListener("click", trier);
 $("zoomer").addEventListener("click", () => ouvrirZoom($("zoom").hidden));
 $("contenu").addEventListener("click", () => ouvrirZoom(false));
 $("zoom").addEventListener("click", (ev) => {
@@ -348,7 +354,6 @@ $("contenu").addEventListener("click", (ev) => {
   if (b.dataset.aller) aller(b.dataset.aller);
   else if ("oublier" in b.dataset) oublier();
   else if ("effacer" in b.dataset) { if (VUE === "transactions") Object.assign(F, VIDE); else Object.assign(P, { q: "", voir: "" }); dessiner(); }
-  else if ("tri" in b.dataset) trier(b);
   else if ("plus" in b.dataset) { F.nb += 200; $("liste").innerHTML = listeTx(); }
 });
 $("contenu").addEventListener("change", (ev) => {

@@ -17,8 +17,9 @@
 <header id="entete" hidden>
   <img src="logo.svg" alt="" width="30" height="30">
   <div><h1 id="titre">Accueil</h1><div id="fraicheur" role="status"></div></div>
+  <button id="trier" type="button" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M5 13l7 7 7-7"/></svg></button>
   <button id="filtrer" type="button" aria-label="Filtres" aria-expanded="false" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V20l-4-2v-4.5z"/></svg></button>
-  <button id="actualiser" type="button">Actualiser</button>
+  <button id="actualiser" type="button" aria-label="Actualiser"><span>Actualiser</span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg></button>
   <button id="zoomer" type="button" aria-label="Zoom de cette page" aria-expanded="false" aria-controls="zoom"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 8v5M8 10.5h5"/></svg></button>
   <div id="zoom" role="group" aria-label="Zoom de cette page" hidden>
     <button type="button" data-zoom="-10" aria-label="Réduire">−</button><output id="niveau">100 %</output><button type="button" data-zoom="10" aria-label="Agrandir">+</button><button type="button" data-zoom="0">Normal</button>
