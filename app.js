@@ -109,11 +109,12 @@ const contient = (texte, q) => { const x = plat(texte); return plat(q).split(/\s
 const actifs = (vue) => (vue === "transactions" ? [F.q && `« ${F.q} »`, F.type, F.carte, F.mois && nomMois(F.mois), F.commentaire && `commentaire « ${F.commentaire} »`,
     F.categorie && `fractionné : ${F.categorie}`, F.personne, REMB[F.remb], F.recurrence === "*" ? "Toutes les récurrences" : F.recurrence, F.groupe && `budget ${F.groupe}`, F.description && `relevé « ${F.description} »`]
   : vue === "planification" ? [P.q && `« ${P.q} »`, VOIR[P.voir]] : []).filter(Boolean);
-const rappel = (vue) => { const a = actifs(vue); return a.length ? `<div class="actifs"><span>Filtre : <b>${e(a.join(" · "))}</b></span><button type="button" data-effacer>Effacer</button></div>` : ""; };
+const rappel = (vue) => { const a = actifs(vue); return a.length ? `<div class="actifs"><span>Filtre : <b>${e(a.join(" · "))}</b></span><button type="button" data-effacer>Effacer les filtres</button></div>` : ""; };
 function icone() {
   const b = $("filtrer"), a = actifs(VUE).length;
   b.hidden = !["transactions", "planification"].includes(VUE);
   b.setAttribute("aria-expanded", FILTRE); b.classList.toggle("actif", a > 0);
+  const vider = $("contenu").querySelector(".champs [data-effacer]"); if (vider) vider.disabled = !a;
   b.setAttribute("aria-label", a ? "Filtres (actifs)" : "Filtres");
 }
 // Part d'une personne : tout ce qui n'est pas fractionné appartient à la famille ; null = pas concernée
@@ -171,6 +172,7 @@ const VUES = {
       ${choix("Remboursement", "remb", Object.entries(REMB))}${choix("Récurrence", "recurrence", [["*", "Toutes les récurrences"], ...deux(rec)])}
       <label class="large">Commentaire<input data-t="commentaire" type="search" value="${e(F.commentaire)}" autocomplete="off"></label>
       <label class="large">Description du relevé<input data-t="description" type="search" value="${e(F.description)}" autocomplete="off"></label>
+      <button type="button" class="large" data-effacer>Effacer les filtres</button>
     </section><section class="carte" id="liste">${listeTx()}</section>`;
   },
   planification() {
@@ -180,6 +182,7 @@ const VUES = {
       <label class="large">Chercher<input id="pq" type="search" value="${e(P.q)}" placeholder="Nom, note, montant" autocomplete="off"></label>
       <label>Voir<select data-p="voir">${options([["", "Tout"], ...Object.entries(VOIR)], P.voir)}</select></label>
       <label>Blocs passés<select data-p="passes">${options([["", "Cachés"], ["1", "Affichés"]], P.passes ? "1" : "")}</select></label>
+      <button type="button" class="large" data-effacer>Effacer les filtres</button>
     </section><div id="liste" class="blocs">${listePlanif()}</div>`;
   },
   films() { return vueLoisirs("films"); },
@@ -245,8 +248,8 @@ function listeLoisirs(quoi) {
 }
 function dessiner() {
   $("entete").hidden = $("menu").hidden = false;
-  $("titre").textContent = TITRES[VUE]; icone();
-  $("contenu").innerHTML = VUES[VUE]();
+  $("titre").textContent = TITRES[VUE];
+  $("contenu").innerHTML = VUES[VUE](); icone();
   for (const b of $("menu").children) b.dataset.vue === VUE ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   fraicheur();
 }

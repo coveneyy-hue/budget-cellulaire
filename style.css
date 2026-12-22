@@ -57,3 +57,4 @@ progress.trop::-webkit-progress-value { background: var(--neg); }
 .plein { width: 100%; }
 a { color: var(--barre); }
 .blocs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.champs:not([hidden]) ~ * .actifs button { display: none; }
