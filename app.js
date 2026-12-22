@@ -84,7 +84,7 @@ function fraicheur() {
   if (!D) return;
   const date = new Date(D.exporte_le), auj = new Date().toDateString() === date.toDateString();
   const heure = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-  const quand = `${auj ? "aujourd'hui" : date.toLocaleDateString("fr-CA", { day: "numeric", month: "short" })}, ${heure}`;
+  const quand = `${auj ? "auj." : date.toLocaleDateString("fr-CA", { day: "numeric", month: "short" })} ${heure}`;
   z.textContent = OCCUPE ? "Actualisation…" : `${ERREUR ? ERREUR + " · " : ""}Copie : ${quand}`;
   z.className = ERREUR || Date.now() - date > 3 * 864e5 ? "vieux" : "";
 }
@@ -136,6 +136,18 @@ function garder(t) {
     && (!F.remb || { attente: t.remboursement === "À rembourser", fait: t.remboursement === "Remboursé", credit: !!t.rembourse?.length, sans: !t.remboursement && !t.rembourse?.length }[F.remb])
     && (!F.commentaire || contient(t.commentaires, F.commentaire)) && (!F.description || contient(t.description, F.description)) && (!F.q || contient(t.cherche, F.q));
 }
+
+/* ---- Zoom : un réglage par page, gardé dans l'appareil ---- */
+const CLE_ZOOM = "budget-consultation-zoom", ZOOM_MIN = 70, ZOOM_MAX = 160;
+let ZOOMS = {};
+try { ZOOMS = JSON.parse(localStorage.getItem(CLE_ZOOM)) || {}; } catch { /* réglage illisible : taille normale */ }
+const zoomDe = (vue) => { const z = Math.round(ZOOMS[vue]); return z >= ZOOM_MIN && z <= ZOOM_MAX ? z : 100; };
+function zoomer(z = 100) {
+  $("contenu").style.zoom = z / 100; $("contenu").style.setProperty("--zoom", z / 100);
+  $("niveau").textContent = `${z} %`; $("zoomer").classList.toggle("actif", z !== 100);
+  $("zoom").querySelector('[data-zoom="-10"]').disabled = z <= ZOOM_MIN; $("zoom").querySelector('[data-zoom="10"]').disabled = z >= ZOOM_MAX;
+}
+function ouvrirZoom(oui) { $("zoom").hidden = !oui; $("zoomer").setAttribute("aria-expanded", oui); }
 
 /* ---- Vues ---- */
 const VUES = {
@@ -249,15 +261,15 @@ function listeLoisirs(quoi) {
 function dessiner() {
   $("entete").hidden = $("menu").hidden = false;
   $("titre").textContent = TITRES[VUE];
-  $("contenu").innerHTML = VUES[VUE](); icone();
+  $("contenu").innerHTML = VUES[VUE](); icone(); zoomer(zoomDe(VUE));
   for (const b of $("menu").children) b.dataset.vue === VUE ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   fraicheur();
 }
-function aller(vue) { if (!VUES[vue] || !D) return; VUE = vue; FILTRE = false; F.nb = 100; dessiner(); scrollTo(0, 0); }
+function aller(vue) { if (!VUES[vue] || !D) return; VUE = vue; FILTRE = false; ouvrirZoom(false); F.nb = 100; dessiner(); scrollTo(0, 0); }
 
 /* ---- Première ouverture ---- */
 function entree(message = "", recu = null) {
-  $("entete").hidden = $("menu").hidden = true;
+  $("entete").hidden = $("menu").hidden = true; zoomer(); ouvrirZoom(false);
   $("contenu").innerHTML = `<form class="entree" id="entree"><img src="logo.svg" alt="" width="72" height="72"><h1>Budget</h1>
     <div class="doux">Consultation seulement. À remplir une seule fois sur cet appareil.</div>
     ${recu ? "" : `<label>Dépôt privé (compte/nom)<input id="eDepot" value="${e(REG?.depot || "")}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required></label>
@@ -290,6 +302,15 @@ $("menu").addEventListener("click", (ev) => { const b = ev.target.closest("[data
 $("filtrer").addEventListener("click", () => {
   FILTRE = !FILTRE; $("contenu").querySelector(".champs")?.toggleAttribute("hidden", !FILTRE); icone();
   if (FILTRE) scrollTo(0, 0);
+});
+$("zoomer").addEventListener("click", () => ouvrirZoom($("zoom").hidden));
+$("contenu").addEventListener("click", () => ouvrirZoom(false));
+$("zoom").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-zoom]"); if (!b) return;
+  const pas = +b.dataset.zoom, avant = zoomDe(VUE), z = pas ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, avant + pas)) : 100, haut = scrollY;
+  if (z === 100) delete ZOOMS[VUE]; else ZOOMS[VUE] = z;
+  try { localStorage.setItem(CLE_ZOOM, JSON.stringify(ZOOMS)); } catch { /* stockage refusé : le zoom dure le temps de la visite */ }
+  zoomer(z); scrollTo(0, haut * z / avant);      // garde à peu près la même ligne à l'écran
 });
 $("actualiser").addEventListener("click", actualiser);
 $("contenu").addEventListener("click", (ev) => {
