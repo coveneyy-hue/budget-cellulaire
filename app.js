@@ -238,15 +238,25 @@ function certificats() {
   return carte("Certificats", c.soldes.map((s) => ligne(e(s.commerce), `<b>${nb(s.solde)}</b>`)).join("")
     + (usages ? `<details class="tx"><summary class="ligne"><span>Certificats utilisés</span><span>${c.utilisations.length}</span></summary>${usages}</details>` : ""));
 }
+function recu(f) {
+  const rang = (nom, montant, classe = "") => `<div class="part ${classe}"><span>${e(nom)}</span><span>${nb(montant)}</span></div>`;
+  const quantite = (q) => q === 0 ? " · annulé" : q && q !== 1 ? ` · ${q.toLocaleString("fr-CA", { maximumFractionDigits: 3 })} ×` : "";
+  return `<details class="tx recu"><summary class="ligne"><span>🧾 Facture</span><span>${nb(f.total)}</span></summary><div class="doux">${[e(f.magasin), jour(f.date, true)].filter(Boolean).join(" · ")}</div>
+    ${f.lignes.map(([n, q, m]) => rang(n + (q == null ? "" : quantite(q)), m, q == null ? "doux" : "")).join("")}
+    ${rang("Sous-total", f.sous_total, "trait")}${f.taxes.map(([n, m]) => rang(n, m)).join("")}${rang("Total", f.total, "total")}
+    ${f.paiements.map(([n, m]) => rang(`Payé : ${n}`, m, "doux")).join("")}${f.numero ? `<div class="doux">N° ${e(f.numero)}</div>` : ""}</details>`;
+}
 function tx(t, qui = "") {
   const part = ([n, m]) => `<div class="part"><span>${e(n)}</span><span>${t.montant ? `<span class="doux">${(m / t.montant * 100).toLocaleString("fr-CA", { maximumFractionDigits: 1 })} %</span> ` : ""}${nb(m)}</span></div>`;
   const parts = (l) => (l || []).map(part).join("");
   const liens = (l) => (l || []).map((x) => `<div>${/^\d{4}-\d\d-\d\d/.test(x) ? jour(x, true) + e(x.slice(10)) : e(x)}</div>`).join("");
   // Une copie envoyée par une ancienne version de Budget n'a que le résumé du fractionnement
-  const champs = [["Commentaire", e(t.commentaires)], ["Fractionné par catégorie", parts(t.parts?.categories)], ["Fractionné par personne", parts(t.parts?.personnes)],
+  // La liste entre crochets répète la facture, montrée au complet plus bas
+  const note = t.recu ? String(t.commentaires || "").replace(/\s*\[Facture : [^\]]*\]/, "") : t.commentaires;
+  const champs = [["Commentaire", e(note)], ["Fractionné par catégorie", parts(t.parts?.categories)], ["Fractionné par personne", parts(t.parts?.personnes)],
     ["Fractionné", t.parts || t.certificat ? "" : e(t.fractionne)], ["Certificat", e(t.certificat)], ["Remboursement", e(t.remboursement)], ["Remboursé par", liens(t.rembourse_par)], ["Rembourse", liens(t.rembourse)],
     ["Récurrence", e(String(t.recurrence || "").replace(/^🔁\s*/, ""))], ["Budget", e(t.groupe === "Exclu" ? "Exclu des dépenses" : t.groupe)], ["Description du relevé", e(t.description)]].filter(([, v]) => v);
-  return `<details class="tx"><summary class="ligne ${t.pending ? "attente" : ""}"><div>${e(t.nom)}<div class="doux">${[jour(t.date), e(t.type), e(t.carte), t.pending ? "en attente" : "", qui && compte(t) !== t.montant ? `part ${e(qui)} : ${nb(compte(t))}` : ""].filter(Boolean).join(" · ")}</div></div><div>${sou(t.montant)}</div></summary><dl class="detail">${champs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></details>`;
+  return `<details class="tx"><summary class="ligne ${t.pending ? "attente" : ""}"><div>${e(t.nom)}<div class="doux">${[jour(t.date), e(t.type), e(t.carte), t.pending ? "en attente" : "", qui && compte(t) !== t.montant ? `part ${e(qui)} : ${nb(compte(t))}` : ""].filter(Boolean).join(" · ")}</div></div><div>${sou(t.montant)}</div></summary><dl class="detail">${champs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>${t.recu ? recu(t.recu) : ""}</details>`;
 }
 function listePlanif() {
   const p = D.planification, mots = plat(P.q).split(/\s+/).filter(Boolean), filtre = mots.length || P.voir;
